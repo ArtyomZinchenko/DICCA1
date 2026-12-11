@@ -9,6 +9,8 @@
  *                   DataPipe's condition assignment (condition 0-39 -> 1-40), else at random.
  *   lang=de|en      language of the participant texts (default de)
  *   tracker=saccade|none   webcam eye tracking on (default) or off
+ *   demo=1          demo for visitors: like quick=1, random trial list, no DataPipe call, nothing
+ *                   saved or uploaded
  *   quick=1         short test run: 4 practice trials, blocks 1, 2, 17, 18 with 6 trials, 6 recognition
  *   debug=1         shows the live gaze dot and the validation result on screen
  *   timesync=0      skip the 15-s flicker that measures the camera delay
@@ -30,7 +32,8 @@
 const P = new URLSearchParams(window.location.search);
 const LANG = P.get("lang") === "en" ? "en" : "de";
 const TRACKER = P.get("tracker") === "none" ? "none" : "saccade";
-const QUICK = P.get("quick") === "1";
+const DEMO = P.get("demo") === "1";      // demo (homepage "Try it"): short run, nothing saved or uploaded
+const QUICK = P.get("quick") === "1" || DEMO;
 const DEBUG = P.get("debug") === "1";
 const TIMESYNC = P.get("timesync") !== "0";
 const PXDEG = parseFloat(P.get("pxdeg"));
@@ -45,7 +48,7 @@ const ONLINE = {
 };
 const SONA_ID = (P.get("id") || "").replace(/[^A-Za-z0-9_-]/g, "");
 const FROM_SONA = SONA_ID !== "" && SONA_ID !== "SURVEY_CODE";
-const IS_TEST = P.has("subj") || QUICK;
+const IS_TEST = P.has("subj") || QUICK;   // (DEMO implies QUICK)
 
 const CFG = {
   breakEvery: 4,             // blocks (64 trials)
@@ -96,6 +99,8 @@ const TXT = {
       "und erlauben Sie den Zugriff.</p>",
     camButton: "Kamera freigeben", camDenied: "<p>Ohne Kamerazugriff kann das Experiment leider nicht durchgeführt werden.</p>" +
       "<p>Bitte erlauben Sie den Zugriff in den Browser-Einstellungen und laden Sie die Seite neu.</p>",
+    demoEnd: "<h2>Ende der Demo</h2><p>Das war eine kurze Demo-Version. Es wurden keine Daten gespeichert oder übertragen.</p>" +
+      "<p>Sie können das Fenster jetzt schließen.</p>",
     saving: "<p>Das Experiment ist beendet. Vielen Dank!</p><p>Die Daten werden gespeichert, bitte warten und das Fenster nicht schließen …</p>",
     savedOk: "<h2>Vielen Dank für Ihre Teilnahme!</h2><p>Ihre Daten wurden erfolgreich übertragen.</p>" +
       "<p>Bitte laden Sie zur Sicherheit noch die Datendatei herunter und bewahren Sie sie auf, bis Ihnen die Teilnahme gutgeschrieben wurde:</p>",
@@ -139,6 +144,8 @@ const TXT = {
       "<p>Please click “Allow camera” and allow access.</p>",
     camButton: "Allow camera", camDenied: "<p>Without camera access the experiment cannot run.</p>" +
       "<p>Please allow access in the browser settings and reload the page.</p>",
+    demoEnd: "<h2>End of the demo</h2><p>This was a short demo version. No data were saved or sent.</p>" +
+      "<p>You can close the window now.</p>",
     saving: "<p>The experiment is over. Thank you very much!</p><p>Your data are being saved, please wait and do not close the window …</p>",
     savedOk: "<h2>Thank you for taking part!</h2><p>Your data have been transferred.</p>" +
       "<p>Please also download the data file as a backup and keep it until your participation has been credited:</p>",
@@ -157,6 +164,7 @@ let SUBJ = null, SUBJ_SOURCE = "";
 async function assignSubject() {
   const s = parseInt(P.get("subj") || "", 10);
   if (s > 0) { SUBJ = s; SUBJ_SOURCE = "url"; return; }
+  if (DEMO) { SUBJ = 1 + Math.floor(Math.random() * ONLINE.nLists); SUBJ_SOURCE = "demo"; return; }
   try {
     const r = await fetch("https://pipe.jspsych.org/api/condition/", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ experimentID: ONLINE.datapipeId }) });
@@ -214,7 +222,7 @@ async function uploadToDataPipe(text, name, base64 = false) {
 // Part file at a break: the trials since the previous part (runs in the background, base64 route)
 let lastSavedIndex = -1, partNo = 0;
 function savePart() {
-  if (!ONLINE.datapipeId) return;
+  if (!ONLINE.datapipeId || DEMO) return;
   const part = jsPsych.data.get().filterCustom((t) => t.trial_index > lastSavedIndex);
   if (!part.count()) return;
   lastSavedIndex = part.last(1).values()[0].trial_index;
@@ -230,6 +238,11 @@ window.addEventListener("beforeunload", (e) => { if (warnOnLeave && !IS_TEST) { 
 class SavePlugin {
   constructor(jsPsych) { this.jsPsych = jsPsych; }
   async trial(el) {
+    if (DEMO) {                                  // nothing is saved in the demo
+      warnOnLeave = false;
+      el.innerHTML = `<div class="msg">${TXT.demoEnd}</div>`;
+      await new Promise(() => {});
+    }
     el.innerHTML = `<div class="msg">${TXT.saving}</div>`;
     const text = this.jsPsych.data.get().json();
     const name = `${fileBase()}_full.json`;
@@ -460,7 +473,7 @@ function saveData() {                          // local copy (Shift+Esc in tests
 
 // Escape: save what exists so far (useful when testing)
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && e.shiftKey) { saveData(); jsPsych.abortExperiment("Aborted (Shift+Esc), data saved."); }
+  if (e.key === "Escape" && e.shiftKey) { if (!DEMO) saveData(); jsPsych.abortExperiment(DEMO ? "Demo stopped." : "Aborted (Shift+Esc), data saved."); }
 });
 
 // Camera permission first: the browser's permission prompt ends fullscreen, so ask before it

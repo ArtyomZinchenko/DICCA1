@@ -9,7 +9,7 @@
  *                   DataPipe's condition assignment (condition 0-39 -> 1-40), else at random.
  *   lang=de|en      language of the participant texts (default de)
  *   tracker=saccade|none   webcam eye tracking on (default) or off
- *   quick=1         short test run: 4 practice trials, blocks 1, 2, 21, 22 with 6 trials, 6 recognition
+ *   quick=1         short test run: 4 practice trials, blocks 1, 2, 17, 18 with 6 trials, 6 recognition
  *   debug=1         shows the live gaze dot and the validation result on screen
  *   timesync=0      skip the 15-s flicker that measures the camera delay
  *   mode=live|auto|deferred   SaccadeJS processing mode (default live)
